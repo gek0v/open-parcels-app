@@ -1,11 +1,11 @@
 # Open Parcels Mobile — Arquitectura Técnica & Especificación de Producto
 
-**Versión:** 1.0.1  
-**Motor Base:** Open Parcels (v1.0.2)  
+**Versión:** 1.6.0 (Paridad Open Parcels Core `v1.1.0`)  
+**Motor Base:** Open Parcels Core (`v1.1.0` parity)  
 **Plataformas:** Android e iOS (con soporte Web para desarrollo y pruebas)  
 **Harness / Framework:** Expo SDK 58 + React Native 0.88 (New Architecture) + TypeScript  
-**Identidad Visual:** Neo-Brutalismo Industrial  
-**Autor:** Equipo de Ingeniería `app-openparcels`  
+**Identidad Visual:** Neo-Brutalismo Industrial (4 temas claro/oscuro)  
+**Autor:** Equipo de Ingeniería `open-parcels-app`  
 
 ---
 
@@ -44,13 +44,16 @@
 │                 Capa de Infraestructura                │
 │ ┌───────────────────────────┐ ┌──────────────────────┐ │
 │ │  Almacenamiento Local     │ │ Motor Open Parcels   │ │
-│ │  - ParcelRepository       │ │ - ITrackingEngine    │ │
-│ │  - AsyncStorage (v1)      │ │ - LocalTrackingEngine│ │
-│ │  - expo-sqlite (Roadmap)  │ │ - RestTrackingEngine │ │
+│ │  - SqliteParcelRepository │ │ - ITrackingEngine    │ │
+│ │  - expo-sqlite (Native)   │ │ - LocalTrackingEngine│ │
+│ │  - AsyncStorage (Web)     │ │ - NativeGoTracking   │ │
+│ │  - BackupService (JSON)   │ │ - timezone + merger  │ │
+│ │                           │ │ - cache + capabilities│ │
 │ └───────────────────────────┘ └──────────────────────┘ │
 │ ┌───────────────────────────┐ ┌──────────────────────┐ │
 │ │  Servicios Auxiliares     │ │ Distribución         │ │
 │ │  - UpdateService (GitHub) │ │ - Release APK        │ │
+│ │  - BackgroundSync + Push  │ │ - GitHub Releases    │ │
 │ └───────────────────────────┘ └──────────────────────┘ │
 └────────────────────────────────────────────────────────┘
 ```
@@ -172,7 +175,7 @@ Diseñado para instalaciones autónomas sin dependencia de Google Play Store:
 - [x] **Fase 0.5:** Transición completa a Sistema de Diseño Neo-Brutalista y Dashboard Bento Hero.
 - [x] **Fase 1.0.0:** Generación de APK firmado para Android, splash nativo y assets 3D.
 - [x] **Fase 1.0.1:** Sistema de auto-actualizaciones desde GitHub Releases y arranque limpio sin mocks.
-- [ ] **Fase 2:** Selector de estilo de tarjeta (Bento, Industrial, RetroOS) y soporte multi-idioma (ES/EN).
-- [ ] **Fase 3:** Migración de enrutamiento por estado hacia Expo Router (`src/app/`).
-- [ ] **Fase 4:** Persistencia relacional en SQLite con `expo-sqlite` y tareas periódicas en segundo plano con notificaciones locales.
-- [ ] **Fase 5:** Enlace nativo JSI / TurboModule con el core Open Parcels Go compilado mediante `gomobile bind`.
+- [x] **Fase 2:** Selector de estilo de tarjeta (Bento, Industrial, RetroOS), 4 paletas claro/oscuro y soporte multi-idioma (ES/EN).
+- [x] **Fase 3:** Migración de enrutamiento por estado hacia Expo Router (`src/app/`), `ErrorBoundary` y rutas de contingencia (`+error.tsx`, `+not-found.tsx`).
+- [x] **Fase 4:** Persistencia relacional en SQLite con `expo-sqlite` (`AsyncStorage` fallback en Web), `BackupService`, sincronización en segundo plano y notificaciones locales.
+- [x] **Fase 5 (Core v1.1.0 Parity):** 11 adaptadores en vivo sin API key, detección WAF/esquema (`CARRIER_BLOCKED` / `SCRAPER_SCHEMA_CHANGED`), `timezone.ts`, fusión multi-transportista 2h (`merger.ts`), caché TTL inteligente (`10m` / `24h`), y `getCapabilities(query?)` (puente `NativeGoTrackingEngine` listo para binario `gomobile` opcional).

@@ -9,9 +9,11 @@ import {
   fetchLiveText,
   isWafOrAntiBot,
   parseFlexibleDateToIso,
+  parseLiveJsonResponse,
   parseTabularTrackingHtml,
 } from './liveShared';
 import { getLocalizedStatusText } from './mapper';
+import { mergeTrackingEvents } from './merger';
 
 /* ============================================================================
  * 1. CAINIAO GLOBAL LIVE ADAPTER (ported from open-parcels pkg/carriers/cainiao.go)
@@ -201,7 +203,7 @@ export function parseCainiaoPayload(
   if (!hasExpectedKeys) {
     throw new TrackingEngineError(
       'Formato JSON inesperado de Cainiao Global.',
-      'CARRIER_TEMPORARILY_UNAVAILABLE',
+      'SCRAPER_SCHEMA_CHANGED',
       502
     );
   }
@@ -210,7 +212,7 @@ export function parseCainiaoPayload(
   if (errCode.includes('RGV') || errCode.includes('CHALLENGE')) {
     throw new TrackingEngineError(
       'Cainiao bloqueó la petición con verificación anti-bot.',
-      'CARRIER_TEMPORARILY_UNAVAILABLE',
+      'CARRIER_BLOCKED',
       403
     );
   }
@@ -341,8 +343,15 @@ export function parseCainiaoPayload(
     };
   });
 
-  const overallStatus = normalizeCainiaoShipmentStatus(item.status, events);
-  const deliveredEvent = events.find((ev) => ev.status === 'delivered');
+  const primaryLegEvents = events.filter((ev) => ev.carrierIndex !== 1);
+  const lastMileLegEvents = events.filter((ev) => ev.carrierIndex === 1);
+  const mergedEvents = mergeTrackingEvents(primaryLegEvents, lastMileLegEvents, {
+    primaryFallbackZone: 'Asia/Shanghai',
+    secondaryFallbackZone: isSpainShipment ? 'Europe/Madrid' : destination.code,
+  });
+
+  const overallStatus = normalizeCainiaoShipmentStatus(item.status, mergedEvents);
+  const deliveredEvent = mergedEvents.find((ev) => ev.status === 'delivered');
   const statusText =
     String(item.statusDesc || '').trim() || getLocalizedStatusText(overallStatus, lang);
 
@@ -350,7 +359,7 @@ export function parseCainiaoPayload(
     trackingNumber,
     carrier,
     status: overallStatus,
-    events,
+    events: mergedEvents,
     origin,
     destination,
     deliveredAt: deliveredEvent ? deliveredEvent.date : null,
@@ -387,23 +396,18 @@ export async function fetchCainiaoLive(
   if (isWafOrAntiBot(status, text, ['DENIED'])) {
     throw new TrackingEngineError(
       'Cainiao bloqueó la petición con verificación anti-bot.',
-      'CARRIER_TEMPORARILY_UNAVAILABLE',
+      'CARRIER_BLOCKED',
       403
     );
   }
 
-  let parsed: any;
-  try {
-    parsed = JSON.parse(text);
-  } catch (err) {
-    throw new TrackingEngineError(
-      'Respuesta JSON inválida de Cainiao Global.',
-      'CARRIER_TEMPORARILY_UNAVAILABLE',
-      502,
-      err
-    );
-  }
-
+  const parsed = parseLiveJsonResponse(text, 'Cainiao Global', [
+    'module',
+    'data',
+    'success',
+    'errorCode',
+    'errorMsg',
+  ]);
   return parseCainiaoPayload(parsed, cleanNum, carrier, lang, destinationCountry);
 }
 
@@ -602,26 +606,33 @@ function buildYunExpressParcelFromItem(
     };
   });
 
+  const primaryLegEvents = events.filter((ev) => ev.carrierIndex !== 1);
+  const lastMileLegEvents = events.filter((ev) => ev.carrierIndex === 1);
+  const mergedEvents = mergeTrackingEvents(primaryLegEvents, lastMileLegEvents, {
+    primaryFallbackZone: 'Asia/Shanghai',
+    secondaryFallbackZone: destCode || 'ES',
+  });
+
   const topStatus = String(yItem?.status || '').trim();
   const topDesc = String(yItem?.statusDescription || '').trim();
   let overallStatus = normalizeYunExpressStatus(topStatus, topDesc).status;
 
-  if (events.length > 0) {
-    if (events.some((ev) => ev.status === 'delivered')) {
+  if (mergedEvents.length > 0) {
+    if (mergedEvents.some((ev) => ev.status === 'delivered')) {
       overallStatus = 'delivered';
     } else if (!topStatus && !topDesc) {
-      overallStatus = events[0].status;
+      overallStatus = mergedEvents[0].status;
     }
   }
 
-  const deliveredEvent = events.find((ev) => ev.status === 'delivered');
+  const deliveredEvent = mergedEvents.find((ev) => ev.status === 'delivered');
   const statusText = topDesc || topStatus || getLocalizedStatusText(overallStatus, lang);
 
   return buildLiveParcel({
     trackingNumber,
     carrier,
     status: overallStatus,
-    events,
+    events: mergedEvents,
     origin: { code: originCode, name: originCountry },
     destination: { code: destCode, name: destCountry },
     deliveredAt: deliveredEvent ? deliveredEvent.date : null,
@@ -704,7 +715,7 @@ export function parseYunExpressJsonPayload(
   } else {
     throw new TrackingEngineError(
       'Esquema JSON inesperado de YunExpress.',
-      'CARRIER_TEMPORARILY_UNAVAILABLE',
+      'SCRAPER_SCHEMA_CHANGED',
       502
     );
   }
@@ -789,17 +800,7 @@ export async function fetchYunExpressLive(
     trimmed.startsWith('[') ||
     contentType.toLowerCase().includes('application/json')
   ) {
-    let parsed: any;
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch (err) {
-      throw new TrackingEngineError(
-        'Respuesta JSON inválida de YunExpress.',
-        'CARRIER_TEMPORARILY_UNAVAILABLE',
-        502,
-        err
-      );
-    }
+    const parsed = parseLiveJsonResponse(trimmed, 'YunExpress');
     return parseYunExpressJsonPayload(parsed, cleanNum, carrier, lang, destinationCountry);
   }
 

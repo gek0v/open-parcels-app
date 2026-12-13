@@ -7,6 +7,7 @@ import {
   buildLiveParcel,
   fetchLiveText,
   parseFlexibleDateToIso,
+  parseLiveJsonResponse,
   parseTabularTrackingHtml,
 } from './liveShared';
 import { getLocalizedStatusText } from './mapper';
@@ -333,17 +334,7 @@ export async function fetchCTTExpressLive(
 
   const trimmed = text.trim();
   if (trimmed.startsWith('{') || contentType.toLowerCase().includes('application/json')) {
-    let parsed: any;
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch (err) {
-      throw new TrackingEngineError(
-        'Respuesta JSON inválida de CTT Express.',
-        'CARRIER_TEMPORARILY_UNAVAILABLE',
-        502,
-        err
-      );
-    }
+    const parsed = parseLiveJsonResponse(trimmed, 'CTT Express');
     return parseCTTJsonPayload(parsed, cleanNum, carrier, lang);
   }
 
@@ -594,17 +585,7 @@ export async function fetchMRWLive(
 
   const trimmed = text.trim();
   if (trimmed.startsWith('{') || contentType.toLowerCase().includes('application/json')) {
-    let parsed: any;
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch (err) {
-      throw new TrackingEngineError(
-        'Respuesta JSON inválida de MRW.',
-        'CARRIER_TEMPORARILY_UNAVAILABLE',
-        502,
-        err
-      );
-    }
+    const parsed = parseLiveJsonResponse(trimmed, 'MRW');
     return parseMRWJsonPayload(parsed, cleanNum, carrier, lang);
   }
 
@@ -857,17 +838,7 @@ export async function fetchNacexLive(
 
   const trimmed = text.trim();
   if (trimmed.startsWith('{') || contentType.toLowerCase().includes('application/json')) {
-    let parsed: any;
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch (err) {
-      throw new TrackingEngineError(
-        'Respuesta JSON inválida de Nacex.',
-        'CARRIER_TEMPORARILY_UNAVAILABLE',
-        502,
-        err
-      );
-    }
+    const parsed = parseLiveJsonResponse(trimmed, 'Nacex');
     return parseNacexJsonPayload(parsed, cleanNum, carrier, lang);
   }
 

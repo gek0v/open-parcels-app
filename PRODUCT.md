@@ -42,9 +42,9 @@ A diferencia de apps comerciales con publicidad, rastreadores basados en web o s
 
 ## Evidence on Hand
 
-- Sistema de tokens y paletas áureas documentado en `DESIGN.md` y `src/presentation/theme/palettes.ts`.
-- Suite de pruebas unitarias de validación y detección en `tests/domain.test.ts`.
-- Releases de producción para Android (`open-parcels-v1.3.1.apk`) con instalador in-app nativo.
+- Sistema de tokens y paletas áureas documentado en [DESIGN.md](DESIGN.md) y `src/presentation/theme/palettes.ts` (`acidCyber`, `nordicClean`, `tokyoCyberpunk`, `warmParchment`).
+- Suite completa de pruebas unitarias e integración (`190/190` tests en `tests/` ejecutados vía `bun test`).
+- Releases de producción para Android en [GitHub Releases](https://github.com/gek0v/open-parcels-app/releases/latest) con instalador in-app nativo y paridad con `open-parcels` `v1.1.0`.
 
 ## Product Principles
 

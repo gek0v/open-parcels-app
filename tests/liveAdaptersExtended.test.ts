@@ -102,7 +102,7 @@ describe('Cross-Border Live Adapters (Cainiao & YunExpress)', () => {
       })) as any;
 
     await expect(fetchCainiaoLive('LP123', carrier)).rejects.toMatchObject({
-      code: 'CARRIER_TEMPORARILY_UNAVAILABLE',
+      code: 'CARRIER_BLOCKED',
       httpStatus: 403,
     });
 
@@ -417,7 +417,7 @@ describe('Extended Spain Couriers Live Adapters (CTT Express, MRW, Nacex)', () =
 
     globalThis.fetch = (async () => new Response('Cloudflare Ray ID', { status: 403 })) as any;
     await expect(fetchNacexLive('NCX123456789', carrier)).rejects.toMatchObject({
-      code: 'CARRIER_TEMPORARILY_UNAVAILABLE',
+      code: 'CARRIER_BLOCKED',
       httpStatus: 403,
     });
   });

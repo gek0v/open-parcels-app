@@ -1,7 +1,7 @@
 import { ITrackingEngine } from './ITrackingEngine';
 import { LocalTrackingEngine } from './LocalTrackingEngine';
 import { getNativeOpenParcelsCore } from './native/NativeOpenParcelsCore';
-import { Carrier, DetectedCarrier } from '../../domain/models/carrier';
+import { CapabilitiesResponse, Carrier, DetectedCarrier } from '../../domain/models/carrier';
 import { Parcel, TrackRequestParams, TrackResponsePayload } from '../../domain/models/parcel';
 import { parseApiError, TrackingEngineError } from './errors';
 import { mapCarrierFromApi, mapTrackResponseToParcel } from './mapper';
@@ -93,5 +93,9 @@ export class NativeGoTrackingEngine implements ITrackingEngine {
 
   async getCarriers(): Promise<Carrier[]> {
     return this.fallbackEngine.getCarriers();
+  }
+
+  async getCapabilities(query?: string): Promise<CapabilitiesResponse> {
+    return this.fallbackEngine.getCapabilities(query);
   }
 }

@@ -3,48 +3,19 @@ import { EventStage, TrackingEvent } from '../../domain/models/event';
 import { CountryRef, Parcel } from '../../domain/models/parcel';
 import { CanonicalStatus } from '../../domain/models/status';
 import { TrackingEngineError } from './errors';
+import { fetchLiveJson } from './liveShared';
 import { getLocalizedStatusText } from './mapper';
+import { parseLocalTimeToUtcIso } from './timezone';
 
 /**
  * Parses date string in common Spanish formats (DD/MM/YYYY, ISO, etc.) to ISO 8601 string.
  */
-export function parseSpanishDateToIso(dateStr: string, timeStr?: string): string {
-  const cleanDate = (dateStr || '').trim();
-  const cleanTime = (timeStr || '').trim();
-  if (!cleanDate) return '';
-
-  // Combined e.g. "13/11/2026 14:30:00" or "13-11-2026 14:30:00"
-  const combined = cleanTime ? `${cleanDate} ${cleanTime}` : cleanDate;
-
-  // 1. Parse DD/MM/YYYY or DD-MM-YYYY [HH:mm[:ss]] (Spanish standard format) FIRST
-  const dmyMatch = combined.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
-  if (dmyMatch) {
-    const [, day, month, year, hours = '0', minutes = '0', seconds = '0'] = dmyMatch;
-    const isoString = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}T${hours.padStart(2, '0')}:${minutes.padStart(2, '0')}:${seconds.padStart(2, '0')}.000Z`;
-    const ts = Date.parse(isoString);
-    if (!Number.isNaN(ts)) {
-      return new Date(ts).toISOString();
-    }
-  }
-
-  // 2. Parse YYYY-MM-DD [HH:mm[:ss]]
-  const ymdMatch = combined.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
-  if (ymdMatch) {
-    const [, year, month, day, hours = '0', minutes = '0', seconds = '0'] = ymdMatch;
-    const isoString = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}T${hours.padStart(2, '0')}:${minutes.padStart(2, '0')}:${seconds.padStart(2, '0')}.000Z`;
-    const ts = Date.parse(isoString);
-    if (!Number.isNaN(ts)) {
-      return new Date(ts).toISOString();
-    }
-  }
-
-  // 3. Fallback to native Date parse (handles standard ISO format e.g. 2026-11-13T10:00:00Z)
-  const nativeTs = Date.parse(combined);
-  if (!Number.isNaN(nativeTs)) {
-    return new Date(nativeTs).toISOString();
-  }
-
-  return cleanDate;
+export function parseSpanishDateToIso(
+  dateStr: string,
+  timeStr?: string,
+  zoneOrCountry?: string | null
+): string {
+  return parseLocalTimeToUtcIso(dateStr, zoneOrCountry, timeStr);
 }
 
 export function normalizeCorreosStatus(
@@ -477,48 +448,10 @@ export async function fetchCorreosSpainLive(
     trackingNumber
   )}&codIdioma=${codIdioma}`;
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 10000);
-  try {
-    const res = await fetch(url, {
-      method: 'GET',
-      signal: ctrl.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        Accept: 'application/json, text/plain, */*',
-        'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
-      },
-    });
-
-    if (res.status === 404) {
-      throw new TrackingEngineError(
-        'Envío no encontrado en Correos España.',
-        'SHIPMENT_NOT_FOUND',
-        404
-      );
-    }
-    if (!res.ok) {
-      throw new TrackingEngineError(
-        `Error al consultar Correos España (HTTP ${res.status}).`,
-        'CARRIER_TEMPORARILY_UNAVAILABLE',
-        res.status
-      );
-    }
-
-    const json = await res.json();
-    return parseCorreosSpainPayload(json, trackingNumber, carrier, lang);
-  } catch (err) {
-    if (err instanceof TrackingEngineError) throw err;
-    throw new TrackingEngineError(
-      'No se pudo conectar con Correos España. Verifica tu conexión a internet.',
-      'CARRIER_TEMPORARILY_UNAVAILABLE',
-      502,
-      err
-    );
-  } finally {
-    clearTimeout(timer);
-  }
+  const json = await fetchLiveJson(url, 'Correos España', ['shipment', 'error', 'code'], {
+    headers: { Accept: 'application/json, text/plain, */*' },
+  });
+  return parseCorreosSpainPayload(json, trackingNumber, carrier, lang);
 }
 
 /**
@@ -533,46 +466,11 @@ export async function fetchCorreosExpressLive(
     trackingNumber
   )}`;
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 10000);
-  try {
-    const res = await fetch(url, {
-      method: 'GET',
-      signal: ctrl.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        Accept: 'application/json, text/plain, */*',
-        'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
-      },
-    });
-
-    if (res.status === 404) {
-      throw new TrackingEngineError(
-        'Envío no encontrado en Correos Express.',
-        'SHIPMENT_NOT_FOUND',
-        404
-      );
-    }
-    if (!res.ok) {
-      throw new TrackingEngineError(
-        `Error al consultar Correos Express (HTTP ${res.status}).`,
-        'CARRIER_TEMPORARILY_UNAVAILABLE',
-        res.status
-      );
-    }
-
-    const json = await res.json();
-    return parseCorreosExpressPayload(json, trackingNumber, carrier, lang);
-  } catch (err) {
-    if (err instanceof TrackingEngineError) throw err;
-    throw new TrackingEngineError(
-      'No se pudo conectar con Correos Express. Verifica tu conexión a internet.',
-      'CARRIER_TEMPORARILY_UNAVAILABLE',
-      502,
-      err
-    );
-  } finally {
-    clearTimeout(timer);
-  }
+  const json = await fetchLiveJson(
+    url,
+    'Correos Express',
+    ['codigoError', 'estado', 'eventos', 'resultado'],
+    { headers: { Accept: 'application/json, text/plain, */*' } }
+  );
+  return parseCorreosExpressPayload(json, trackingNumber, carrier, lang);
 }

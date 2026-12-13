@@ -15,6 +15,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import { useI18n } from '../../../infrastructure/i18n';
 import { CARRIERS_CATALOG, findCarrierBySlug } from '../../../domain/validators/detection';
 import { Carrier, DetectedCarrier } from '../../../domain/models/carrier';
+import { toCarrierCapabilityItem } from '../../../infrastructure/engine/capabilities';
 import {
   X,
   Search,
@@ -416,14 +417,31 @@ export const CarrierSelectorModal: React.FC<CarrierSelectorModalProps> = ({
                           </Text>
                         </View>
 
-                        {cand.carrier.hasLiveTracking && (
-                          <View style={[styles.liveBadge, { backgroundColor: theme.mint, borderColor: theme.border }]}>
-                            <Zap size={10} color="#000000" strokeWidth={3} />
-                            <Text style={styles.liveBadgeText}>
-                              {t.newParcelModal.liveTrackingBadge}
-                            </Text>
-                          </View>
-                        )}
+                        {(() => {
+                          const cap = toCarrierCapabilityItem(cand.carrier);
+                          if (cap.isLiveAdapter) {
+                            return (
+                              <View style={[styles.liveBadge, { backgroundColor: theme.mint, borderColor: theme.border }]}>
+                                <Zap size={10} color="#000000" strokeWidth={3} />
+                                <Text style={styles.liveBadgeText}>
+                                  {cap.mode === 'public_scraper' && !cap.supportsLiveApi
+                                    ? t.newParcelModal.publicScraperBadge
+                                    : t.newParcelModal.liveApiBadge}
+                                </Text>
+                              </View>
+                            );
+                          }
+                          if (cap.requiresAuth) {
+                            return (
+                              <View style={[styles.authBadgeSmall, { backgroundColor: theme.yellow, borderColor: theme.border }]}>
+                                <Text style={styles.authBadgeSmallText}>
+                                  {t.newParcelModal.authRequiredBadge}
+                                </Text>
+                              </View>
+                            );
+                          }
+                          return null;
+                        })()}
 
                         {cand.carrier.requiresPostalCode && (
                           <View style={[styles.postalBadge, { backgroundColor: theme.coral, borderColor: theme.border }]}>
@@ -535,11 +553,49 @@ export const CarrierSelectorModal: React.FC<CarrierSelectorModalProps> = ({
                             </View>
                           )}
 
-                          {carrier.hasLiveTracking && (
-                            <View style={[styles.liveBadgeSmall, { backgroundColor: theme.mint, borderColor: theme.border }]}>
-                              <Text style={styles.liveBadgeSmallText}>LIVE</Text>
-                            </View>
-                          )}
+                          {(() => {
+                            const cap = toCarrierCapabilityItem(carrier);
+                            if (cap.isLiveAdapter) {
+                              return (
+                                <View style={[styles.liveBadgeSmall, { backgroundColor: theme.mint, borderColor: theme.border }]}>
+                                  <Text style={styles.liveBadgeSmallText}>
+                                    {cap.mode === 'public_scraper' && !cap.supportsLiveApi
+                                      ? t.newParcelModal.publicScraperBadge
+                                      : t.newParcelModal.liveApiBadge}
+                                  </Text>
+                                </View>
+                              );
+                            }
+                            if (cap.requiresAuth) {
+                              return (
+                                <View style={[styles.authBadgeSmall, { backgroundColor: theme.yellow, borderColor: theme.border }]}>
+                                  <Text style={styles.authBadgeSmallText}>
+                                    {t.newParcelModal.authRequiredBadge}
+                                  </Text>
+                                </View>
+                              );
+                            }
+                            return (
+                              <View
+                                style={[
+                                  styles.catalogModeBadgeSmall,
+                                  {
+                                    backgroundColor: isSelected ? 'rgba(0,0,0,0.08)' : theme.surfaceSubtle,
+                                    borderColor: theme.border,
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.catalogModeBadgeSmallText,
+                                    { color: isSelected ? '#000000' : theme.textSecondary },
+                                  ]}
+                                >
+                                  {t.newParcelModal.catalogOnlyBadge}
+                                </Text>
+                              </View>
+                            );
+                          })()}
 
                           {carrier.requiresPostalCode && (
                             <View style={[styles.postalBadgeSmall, { backgroundColor: theme.coral, borderColor: theme.border }]}>
@@ -888,6 +944,27 @@ const styles = StyleSheet.create({
     fontSize: 8,
     fontWeight: '900',
     color: '#FFFFFF',
+  },
+  authBadgeSmall: {
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: Theme.radius.xs,
+    borderWidth: 1,
+  },
+  authBadgeSmallText: {
+    fontSize: 8,
+    fontWeight: '900',
+    color: '#000000',
+  },
+  catalogModeBadgeSmall: {
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: Theme.radius.xs,
+    borderWidth: 1,
+  },
+  catalogModeBadgeSmallText: {
+    fontSize: 8,
+    fontWeight: '800',
   },
   emptyBox: {
     borderRadius: Theme.radius.sm,

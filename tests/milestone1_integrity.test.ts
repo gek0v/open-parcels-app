@@ -68,8 +68,8 @@ describe('Milestone 1: Engine Integrity & Mock Elimination Verification', () => 
     const appJson = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'app.json'), 'utf8'));
     expect(splashFile).not.toContain('v1.0.2');
     expect(splashFile).toContain('CURRENT_APP_VERSION');
-    expect(pkg.version).toBe('1.5.7');
     expect(appJson.expo.version).toBe(pkg.version);
+    expect(pkg.version).toBe('1.6.0');
   });
 
   it('verifies dynamic count in CarrierDetectorBar', () => {

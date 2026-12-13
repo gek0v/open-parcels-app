@@ -1,114 +1,148 @@
-# 📦 Open Parcels Mobile (Android & iOS)
+<div align="center">
 
-[![CI Quality Gate](https://github.com/gek0v/open-parcels-app/actions/workflows/ci.yml/badge.svg)](https://github.com/gek0v/open-parcels-app/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/gek0v/open-parcels-app?color=D8FF38&label=Release)](https://github.com/gek0v/open-parcels-app/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
+<img src="assets/icon.png" alt="Open Parcels Logo" width="96" height="96" />
 
-> Aplicación móvil oficial universal de rastreo de envíos y paquetería impulsada por el motor de alto rendimiento **[Open Parcels (v1.0.2)](https://github.com/gek0v/open-parcels)**.
+# Open Parcels Mobile
 
----
+**Local-First, Neo-Brutalist Parcel Tracker for Android & iOS — powered by an embedded Open Parcels Core (`v1.1.0` parity)**
 
-## 🌟 Características Principales
+[Download Latest APK](https://github.com/gek0v/open-parcels-app/releases/latest) · [Core Engine (`open-parcels`)](https://github.com/gek0v/open-parcels) · [Technical Architecture](ARCHITECTURE.md) · [Roadmap](ROADMAP.md)
 
-1. **Arquitectura Local-First con Motor Embebido:**
-   - La aplicación integra el motor de detección de transportistas y cálculo de estados localmente en el dispositivo (`LocalTrackingEngine`), con capacidad de alternar a cliente REST hacia `open-parcels serve` cuando se requiera infraestructura en la nube.
-2. **Autodetección Inteligente y Checksums Matemáticos:**
-   - Reconocimiento reactivo instantáneo según el usuario escribe o pega un código de seguimiento:
-     - **UPU S10 (Módulo 11)** con pesos `8, 6, 4, 2, 3, 5, 9, 7` (Correos España, USPS, correos nacionales).
-     - **UPS 1Z (Módulo 10)** con ponderación alfanumérica idéntica al core Go de Open Parcels.
-     - **IATA AWB (Módulo 7)** para carga aérea.
-     - **Cainiao Global / AliExpress** (`LP` + 14 dígitos).
-     - **InPost / Mondial Relay** (códigos de 8 y 24 dígitos).
-3. **Parámetros Obligatorios por Transportista:**
-   - Despliegue dinámico y reactivo del campo de **Código Postal** cuando el transportista lo exige (ej. InPost, Mondial Relay, CTT Express), con manejo estricto de errores (`MISSING_POSTAL_CODE`).
-4. **Encadenamiento y Fusión Multitransportista (Multi-Carrier Journey):**
-   - Visualización clara del relevo entre el operador internacional de origen (ej. Cainiao Global) y el transportista local de última milla (ej. Correos Express), con timeline cronológico vertical de hitos deduplicados.
-5. **Sistema de Diseño Adaptativo (Adaptive HIG / Material You):**
-   - **iOS:** Filosofía Human Interface Guidelines con estética limpia, tipografía SF Pro, bordes suaves, desenfoque y cabeceras nativas.
-   - **Android:** Material Design 3 con superficies tonales, Floating Action Button (FAB) expresivo y elevación visual.
-6. **Autodetección reactiva y portapapeles:**
-   - Detección automática al teclear o pegar números de seguimiento, con banner de portapapeles en tiempo real.
+**English** | [Español](README.es.md)
+
+![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20Web-0F172A?style=flat-square)
+![Expo SDK](https://img.shields.io/badge/Expo%20SDK-58%20(RN%200.88)-0284C7?style=flat-square)
+![Architecture](https://img.shields.io/badge/Tracking-100%25%20Local--First-10B981?style=flat-square)
+![Core Parity](https://img.shields.io/badge/Core%20Parity-Open%20Parcels%20v1.1.0-F59E0B?style=flat-square)
+![License](https://img.shields.io/badge/License-MIT-8B5CF6?style=flat-square)
+
+</div>
 
 ---
 
-## 🏗️ Estructura del Proyecto
+## Why Open Parcels?
 
-```
+Most parcel tracking apps lock your shipment history behind third-party accounts, telemetry, paywalls, and ad trackers. **Open Parcels Mobile** runs **100% on your device**:
+
+- **Zero Backend Required:** Direct on-device tracking through `LocalTrackingEngine` (and optional `NativeGoTrackingEngine` bridge) — no central server storing your addresses or tracking numbers.
+- **54-Carrier Catalog & Smart Auto-Detection:** Regex, prefix, length, and checksum validation (including UPS `1Z`, Correos, InPost, Cainiao, DHL, FedEx, and 45+ more) with real-time match scoring.
+- **11 Live Carriers Out of the Box (No API Key Required):** Direct adapters for Spanish & cross-border logistics with multi-carrier last-mile chaining (`Cainiao` / `YunExpress` → local Spanish couriers).
+- **Resilient Core (`v1.1.0` Parity):** Typed error taxonomy (`CARRIER_BLOCKED`, `SCRAPER_SCHEMA_CHANGED`, `CARRIER_RATE_LIMITED`), UTC timezone normalization (`timezone.ts`), 2-hour sliding-window cross-carrier deduplication (`merger.ts`), smart TTL caching (`10m` active / `24h` delivered), and live capability introspection (`getCapabilities`).
+- **Tactile Neo-Brutalist UI:** Crisp 2px borders, hard offset shadows, Bento analytics KPIs, 3 switchable card styles (**Bento**, **Industrial**, **Retro OS**), and **4 Light & Dark themes** (`Acid Cyber`, `Nordic Clean`, `Tokyo Cyberpunk`, `Warm Parchment`).
+
+---
+
+## Visual Showcase
+
+### Dashboard & Multi-Carrier Shipment Detail (Light vs. Dark)
+
+| Dashboard — Light (`Acid Cyber`) | Dashboard — Dark (`Tokyo Cyberpunk`) |
+| :---: | :---: |
+| <img src="docs/assets/dashboard-light.png" alt="Open Parcels Dashboard Light Mode" width="320" /> | <img src="docs/assets/dashboard-dark.png" alt="Open Parcels Dashboard Dark Mode" width="320" /> |
+| **Multi-Carrier Detail — Light** | **Multi-Carrier Detail — Dark** |
+| <img src="docs/assets/detail-light.png" alt="Open Parcels Multi-Carrier Detail Light Mode" width="320" /> | <img src="docs/assets/detail-dark.png" alt="Open Parcels Multi-Carrier Detail Dark Mode" width="320" /> |
+
+### Instant Carrier Auto-Detection & 54-Courier Capability Catalog
+
+| Smart Code Detector (`96% Match + Live`) | Capability Badges (`LIVE API` / `SCRAPER` / `API KEY`) |
+| :---: | :---: |
+| <img src="docs/assets/detector-light.png" alt="Smart Carrier Auto-Detection Light Mode" width="320" /> | <img src="docs/assets/catalog-dark.png" alt="Courier Catalog With Capability Badges" width="320" /> |
+
+---
+
+## Live Carrier Coverage (`11 Operators / 12 Slugs`)
+
+Every courier in `CarrierSelectorModal` surfaces its real runtime capability via `ITrackingEngine.getCapabilities(query?)`:
+
+| Carrier | Slug | Capability Mode | Notes |
+| :--- | :--- | :--- | :--- |
+| **Correos España** | `correos-spain` | `LIVE API` | Direct public JSON tracking API |
+| **Correos Express** | `correosexpress` | `LIVE API` | Direct JSON tracking + last-mile handoff |
+| **InPost / Mondial Relay** | `inpost`, `inpost-es` | `WEB SCRAPER` | Requires destination postal code (`C.P.`) |
+| **InPost Italia** | `inpost-it` | `LIVE API` | Direct Italian parcel JSON endpoint |
+| **GLS Spain / ASM** | `asm-gls-spain` | `WEB SCRAPER` | Requires destination postal code (`C.P.`) |
+| **SEUR** | `seur` | `WEB SCRAPER` | Requires destination postal code (`C.P.`) |
+| **Cainiao Global** | `cainiao` | `LIVE API` + `SCRAPER` | Auto-chains international leg with Spanish last-mile carrier |
+| **YunExpress** | `yunexpress` | `LIVE API` + `SCRAPER` | JSON + HTML fallback + last-mile resolution |
+| **CTT Express** | `ctt-express` | `LIVE API` + `SCRAPER` | JSON endpoint + HTML fallback |
+| **MRW Spain** | `mrw-spain` | `LIVE API` + `SCRAPER` | Public tracking lookup + HTML fallback |
+| **Nacex** | `nacex-spain` | `LIVE API` + `SCRAPER` | Public detail endpoint + HTML fallback |
+| **UPS, DHL, FedEx** | `ups`, `dhl-*`, `fedex` | `API KEY` | Detection & browser link out-of-the-box; OAuth credentials required for live API |
+| **35+ Additional Carriers** | `tipsa`, `zeleris`, `royal-mail`, etc. | `CATALOG ONLY` | Regex/prefix detection + direct official carrier tracking link |
+
+---
+
+## Architecture & Tech Stack
+
+```text
 open-parcels-app/
-├── ARCHITECTURE.md                 # Documento de arquitectura técnica detallada
-├── App.tsx                         # Orquestador principal de navegación
 ├── src/
-│   ├── domain/                     # Capa de Dominio (Pura, sin dependencias externas)
-│   │   ├── models/
-│   │   │   ├── carrier.ts          # Contratos de transportistas y detección
-│   │   │   ├── event.ts            # Hitos y etapas del envío
-│   │   │   ├── parcel.ts           # Modelo de paquete principal y contratos de request/response
-│   │   │   └── status.ts           # 8 estados canónicos y metadatos
-│   │   └── validators/
-│   │       ├── checksums.ts        # Algoritmos UPU S10, UPS 1Z, IATA AWB
-│   │       └── detection.ts        # Reglas y catálogo de autocompletado
-│   ├── infrastructure/             # Capa de Infraestructura
-│   │   ├── engine/                 # Motores de seguimiento conmutables
-│   │   │   ├── ITrackingEngine.ts  # Interfaz unificada
-│   │   │   ├── LocalTrackingEngine.ts # Motor Local-First embebido
-│   │   │   ├── RestTrackingEngine.ts  # Cliente REST HTTP para open-parcels serve
-│   │   │   └── index.ts            # Gestor de motor activo
-│   │   └── storage/
-│   │       └── ParcelRepository.ts # Persistencia local persistente con AsyncStorage
-│   └── presentation/               # Capa de Presentación
-│       ├── theme/
-│       │   └── adaptiveTheme.ts    # Tokens adaptativos HIG / Material You
-│       ├── components/
-│       │   ├── common/             # AdaptiveCard, ProgressBar, StatusBadge, AdaptiveHeader
-│       │   ├── dashboard/          # ParcelCard, SegmentedFilter
-│       │   ├── scanner/            # CarrierDetectorBar
-│       │   └── detail/             # JourneyFlow, EventTimeline
-│       └── screens/
-│           ├── DashboardScreen.tsx # Lista con tabs, buscador, FAB y toggle de motor
-│           ├── NewParcelModal.tsx  # Alta asistida con escáner y CP condicional
-│           └── ParcelDetailScreen.tsx # Detalle completo, Journey y Timeline
-└── tests/
-    └── domain.test.ts              # Suite de pruebas unitarias (10/10 pasadas)
+│   ├── app/                        # Expo Router screens (_layout, index, new-parcel, parcel/[id], +error, +not-found)
+│   ├── domain/
+│   │   ├── entities/               # Parcel entity factories & canonical event ordering (getLatestEvent)
+│   │   ├── models/                 # Parcel, TrackingEvent, CanonicalStatus, Carrier & Capabilities contracts
+│   │   └── validators/             # 54-carrier catalog, checksums, postal code rules & confidence scoring
+│   ├── infrastructure/
+│   │   ├── engine/
+│   │   │   ├── ITrackingEngine.ts  # Engine interface (track, detect, getCapabilities, clearCache)
+│   │   │   ├── LocalTrackingEngine.ts
+│   │   │   ├── NativeGoTrackingEngine.ts
+│   │   │   ├── errors.ts           # Typed errors: CARRIER_BLOCKED (403), SCRAPER_SCHEMA_CHANGED, RATE_LIMITED
+│   │   │   ├── timezone.ts         # ISO country/carrier timezone normalization -> canonical UTC ISO-8601
+│   │   │   ├── merger.ts           # 2h sliding-window deduplication & multi-carrier shipment merging
+│   │   │   ├── cache.ts            # Smart TTL cache (10m active / 24h delivered) + forceRefresh support
+│   │   │   ├── capabilities.ts     # Runtime capability classification & filtering
+│   │   │   ├── liveShared.ts       # 10s AbortController timeout, WAF/anti-bot detection, HTML/JSON helpers
+│   │   │   ├── correosLive.ts      # Correos España & Correos Express live adapters
+│   │   │   ├── inpostLive.ts       # InPost ES / Mondial Relay / InPost IT live adapters
+│   │   │   ├── spainCouriersLive.ts         # GLS Spain & SEUR live adapters
+│   │   │   ├── crossBorderLive.ts           # Cainiao Global & YunExpress live adapters
+│   │   │   └── spainCouriersExtendedLive.ts # CTT Express, MRW & Nacex live adapters
+│   │   ├── i18n/                   # English & Spanish localization
+│   │   ├── notifications/          # Local push notifications on status transitions
+│   │   ├── services/               # Background sync, JSON backup/restore & GitHub APK self-updater
+│   │   └── storage/sqlite/         # expo-sqlite persistence (with AsyncStorage web fallback)
+│   └── presentation/
+│       ├── components/             # BentoStatsWidget, ParcelCard styles, CarrierSelectorModal, JourneyFlow
+│       ├── screens/                # DashboardScreen, NewParcelScreen, ParcelDetailScreen
+│       └── theme/                  # 4 Neo-Brutalist palettes (Light & Dark) + spacing/radius tokens
+└── tests/                          # 17 unit & integration test suites executed via bun test
 ```
 
 ---
 
-## 🚀 Puesta en Marcha
+## Install & Run
 
-### Prerrequisitos
-- Node.js >= 18 (o Bun >= 1.0)
-- npm o bun instalado
+### Option 1 — Install Android APK (Recommended)
 
-### Instalación de dependencias
+Download the signed release directly from [**GitHub Releases (Latest)**](https://github.com/gek0v/open-parcels-app/releases/latest). Open Parcels also includes an **in-app self-updater** (`UPDATE` button in the header) that checks GitHub Releases for newer builds.
+
+### Option 2 — Local Development
+
+**Requirements:** [Bun](https://bun.sh) (recommended) or Node 20+, and Android SDK / Xcode for native builds.
+
 ```bash
-npm install
-```
+# 1. Install dependencies
+bun install
 
-### Ejecución en Modo Desarrollo
-```bash
-# Iniciar servidor Expo (Web, iOS, Android)
-npm start
-
-# Ejecutar directamente en Web
-npm run web
-
-# Ejecutar en Emulador Android
-npm run android
-
-# Ejecutar en Simulador iOS
-npm run ios
-```
-
-### Ejecutar Tests Unitarios
-```bash
+# 2. Run typecheck, linter, and full test suite
+bun run typecheck
+bun run lint
 bun test
-# o
-npx tsc --noEmit
+
+# 3. Start Expo dev server (Android / iOS / Web preview)
+bunx expo start
+
+# 4. Build Android APK locally (requires Android SDK & JDK)
+bunx expo prebuild --platform android --no-install
+cd android && ./gradlew assembleRelease
 ```
 
 ---
 
-## 🔗 Integración con el Motor Open Parcels (Go Core)
+## Further Reading
 
-- **Modo Local-First (Por defecto):** Utiliza los algoritmos matemáticos y lógica de validación interna emulando el motor Go directamente en el dispositivo.
-- **Modo REST Daemon:** Permite conectarse a un binario `open-parcels serve --port 8080` local o remoto pulsando el selector de motor en la cabecera de la aplicación.
+- [PRODUCT.md](PRODUCT.md) — Product vision, audience, non-goals, and capabilities overview.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Deep dive into domain boundaries, offline persistence, and tracking engine parity.
+- [DESIGN.md](DESIGN.md) — Neo-Brutalist token system, elevation shadows, and color psychology.
+- [ROADMAP.md](ROADMAP.md) — Active milestones aligned with the `open-parcels` core engine.

@@ -1,5 +1,5 @@
 import { ITrackingEngine } from './ITrackingEngine';
-import { Carrier, DetectedCarrier } from '../../domain/models/carrier';
+import { CapabilitiesResponse, Carrier, DetectedCarrier } from '../../domain/models/carrier';
 import { Parcel, TrackRequestParams } from '../../domain/models/parcel';
 import { CanonicalStatus, CANONICAL_STATUS_MAP } from '../../domain/models/status';
 import {
@@ -8,6 +8,8 @@ import {
   findCarrierBySlug,
 } from '../../domain/validators/detection';
 import { TrackingEngineError, isPostalCodeRequiredError } from './errors';
+import { buildTrackCacheKey, TrackingResultCache } from './cache';
+import { queryCarrierCapabilities } from './capabilities';
 import { getLocalizedStatusText } from './mapper';
 import { fetchInPostLive, fetchInPostItalyShipXLive } from './inpostLive';
 import { fetchCorreosSpainLive, fetchCorreosExpressLive } from './correosLive';
@@ -22,9 +24,18 @@ import { fetchCainiaoLive, fetchYunExpressLive } from './crossBorderLive';
 export class LocalTrackingEngine implements ITrackingEngine {
   readonly engineName = 'Open Parcels Embedded (Local-First)';
   readonly isLocal = true;
+  private readonly cache = new TrackingResultCache();
+
+  clearCache(): void {
+    this.cache.clear();
+  }
 
   async getCarriers(): Promise<Carrier[]> {
     return CARRIERS_CATALOG;
+  }
+
+  async getCapabilities(query?: string): Promise<CapabilitiesResponse> {
+    return queryCarrierCapabilities(CARRIERS_CATALOG, query);
   }
 
   async detect(trackingNumber: string, countryHint?: string): Promise<DetectedCarrier[]> {
@@ -175,6 +186,14 @@ export class LocalTrackingEngine implements ITrackingEngine {
     }
 
     const slug = selectedCarrier.slug;
+    const cacheKey = buildTrackCacheKey(rawNumber, slug, params);
+
+    if (params.forceRefresh !== true) {
+      const cached = this.cache.get(cacheKey);
+      if (cached) {
+        return cached;
+      }
+    }
 
     try {
       const liveResult = await this.runLiveAdapter(
@@ -185,7 +204,8 @@ export class LocalTrackingEngine implements ITrackingEngine {
         params
       );
       if (liveResult) {
-        return liveResult;
+        this.cache.set(cacheKey, liveResult);
+        return { ...liveResult, fromCache: false };
       }
     } catch (err) {
       if (isPostalCodeRequiredError(err) || params.allowSimulated === false) {

@@ -3,6 +3,7 @@ import { EventStage, TrackingEvent } from '../../domain/models/event';
 import { CountryRef, Parcel } from '../../domain/models/parcel';
 import { CanonicalStatus } from '../../domain/models/status';
 import { TrackingEngineError } from './errors';
+import { fetchLiveJson, isWafOrAntiBot, looksLikeHTML } from './liveShared';
 import { getLocalizedStatusText } from './mapper';
 
 function decodeHtmlEntities(str: string): string {
@@ -673,44 +674,15 @@ export async function fetchInPostItalyShipXLive(
     trackingNumber
   )}&returnTranslations=true&language=${isEn ? 'en' : 'es'}`;
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 6000);
-  try {
-    const res = await fetch(url, {
-      method: 'GET',
-      signal: ctrl.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        Accept: 'application/json, text/javascript, */*; q=0.01',
-        'X-Requested-With': 'XMLHttpRequest',
-        Referer: 'https://inpost.it/',
-      },
-    });
-
-    if (res.status === 404) {
-      throw new TrackingEngineError('Envío no encontrado en InPost.', 'SHIPMENT_NOT_FOUND', 404);
-    }
-    if (!res.ok) {
-      throw new TrackingEngineError(
-        `Error al consultar InPost ShipX (HTTP ${res.status}).`,
-        'CARRIER_TEMPORARILY_UNAVAILABLE',
-        res.status
-      );
-    }
-    const data = await res.json();
-    return parseInPostShipXPayloadToParcel(data, trackingNumber, carrier, lang);
-  } catch (err) {
-    if (err instanceof TrackingEngineError) throw err;
-    throw new TrackingEngineError(
-      'No se pudo conectar con InPost ShipX. Verifica tu conexión a internet.',
-      'CARRIER_TEMPORARILY_UNAVAILABLE',
-      502,
-      err
-    );
-  } finally {
-    clearTimeout(timer);
-  }
+  const data = await fetchLiveJson(url, 'InPost ShipX', undefined, {
+    timeoutMs: 6000,
+    headers: {
+      Accept: 'application/json, text/javascript, */*; q=0.01',
+      'X-Requested-With': 'XMLHttpRequest',
+      Referer: 'https://inpost.it/',
+    },
+  });
+  return parseInPostShipXPayloadToParcel(data, trackingNumber, carrier, lang);
 }
 
 export async function fetchInPostLive(
@@ -765,6 +737,29 @@ export async function fetchInPostLive(
     if (res.status === 404) {
       throw new TrackingEngineError('Envío no encontrado en InPost.', 'SHIPMENT_NOT_FOUND', 404);
     }
+    if (res.status === 429) {
+      throw new TrackingEngineError(
+        'Límite de peticiones excedido en InPost.',
+        'CARRIER_RATE_LIMITED',
+        429
+      );
+    }
+    if (res.status === 403) {
+      throw new TrackingEngineError(
+        'Acceso bloqueado temporalmente por InPost (HTTP 403).',
+        'CARRIER_BLOCKED',
+        403
+      );
+    }
+
+    const html = await res.text();
+    if (isWafOrAntiBot(res.status, html, [], res.headers)) {
+      throw new TrackingEngineError(
+        'InPost devolvió una verificación anti-bot o WAF temporal.',
+        'CARRIER_BLOCKED',
+        403
+      );
+    }
     if (!res.ok) {
       throw new TrackingEngineError(
         `Error al consultar InPost (HTTP ${res.status}).`,
@@ -772,7 +767,19 @@ export async function fetchInPostLive(
         res.status
       );
     }
-    const html = await res.text();
+
+    if (
+      looksLikeHTML(html) &&
+      !html.toLowerCase().includes('paquete no encontrado') &&
+      !html.includes('astro-island')
+    ) {
+      throw new TrackingEngineError(
+        'La estructura HTML de InPost ha cambiado o no contiene datos de seguimiento.',
+        'SCRAPER_SCHEMA_CHANGED',
+        502
+      );
+    }
+
     const parcel = parseInPostHtmlToParcel(
       html,
       trackingNumber,

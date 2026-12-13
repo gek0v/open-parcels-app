@@ -14,6 +14,31 @@ export interface CarrierCapabilities {
   supportsWebScraping?: boolean;
 }
 
+export type CarrierCapabilityMode = 'live_api' | 'public_scraper' | 'catalog';
+
+export interface CarrierCapabilityItem {
+  slug: string;
+  name: string;
+  country?: string;
+  countryName?: string;
+  type?: CarrierType;
+  website?: string;
+  trackingUrl?: string;
+  mode: CarrierCapabilityMode;
+  status: CarrierCapabilityMode;
+  isLiveAdapter: boolean;
+  requiresPostalCode: boolean;
+  requiresAuth: boolean;
+  supportsProofOfDelivery: boolean;
+  supportsLiveApi: boolean;
+  supportsWebScraping: boolean;
+}
+
+export interface CapabilitiesResponse {
+  total: number;
+  carriers: CarrierCapabilityItem[];
+}
+
 export interface Carrier {
   slug: string;
   name: string;

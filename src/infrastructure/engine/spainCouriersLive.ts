@@ -4,6 +4,7 @@ import { CountryRef, Parcel } from '../../domain/models/parcel';
 import { CanonicalStatus } from '../../domain/models/status';
 import { parseSpanishDateToIso } from './correosLive';
 import { TrackingEngineError } from './errors';
+import { fetchLiveJson } from './liveShared';
 import { getLocalizedStatusText } from './mapper';
 
 export function normalizeGLSSpainStatus(
@@ -437,48 +438,10 @@ export async function fetchGLSSpainLive(
     trackingNumber
   )}&postalCode=${encodeURIComponent(cleanCp)}`;
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 10000);
-  try {
-    const res = await fetch(url, {
-      method: 'GET',
-      signal: ctrl.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        Accept: 'application/json, text/plain, */*',
-        'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
-      },
-    });
-
-    if (res.status === 404) {
-      throw new TrackingEngineError(
-        'Envío no encontrado en GLS Spain.',
-        'SHIPMENT_NOT_FOUND',
-        404
-      );
-    }
-    if (!res.ok) {
-      throw new TrackingEngineError(
-        `Error al consultar GLS Spain (HTTP ${res.status}).`,
-        'CARRIER_TEMPORARILY_UNAVAILABLE',
-        res.status
-      );
-    }
-
-    const json = await res.json();
-    return parseGLSSpainPayload(json, trackingNumber, cleanCp, carrier, lang);
-  } catch (err) {
-    if (err instanceof TrackingEngineError) throw err;
-    throw new TrackingEngineError(
-      'No se pudo conectar con GLS Spain. Verifica tu conexión a internet.',
-      'CARRIER_TEMPORARILY_UNAVAILABLE',
-      502,
-      err
-    );
-  } finally {
-    clearTimeout(timer);
-  }
+  const json = await fetchLiveJson(url, 'GLS Spain', ['trackingNumber', 'status', 'history'], {
+    headers: { Accept: 'application/json, text/plain, */*' },
+  });
+  return parseGLSSpainPayload(json, trackingNumber, cleanCp, carrier, lang);
 }
 
 /**
@@ -503,46 +466,8 @@ export async function fetchSEURLive(
     trackingNumber
   )}&codigoPostal=${encodeURIComponent(cleanCp)}`;
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 10000);
-  try {
-    const res = await fetch(url, {
-      method: 'GET',
-      signal: ctrl.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        Accept: 'application/json, text/plain, */*',
-        'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
-      },
-    });
-
-    if (res.status === 404) {
-      throw new TrackingEngineError(
-        'Envío no encontrado en SEUR.',
-        'SHIPMENT_NOT_FOUND',
-        404
-      );
-    }
-    if (!res.ok) {
-      throw new TrackingEngineError(
-        `Error al consultar SEUR (HTTP ${res.status}).`,
-        'CARRIER_TEMPORARILY_UNAVAILABLE',
-        res.status
-      );
-    }
-
-    const json = await res.json();
-    return parseSEURPayload(json, trackingNumber, cleanCp, carrier, lang);
-  } catch (err) {
-    if (err instanceof TrackingEngineError) throw err;
-    throw new TrackingEngineError(
-      'No se pudo conectar con SEUR. Verifica tu conexión a internet.',
-      'CARRIER_TEMPORARILY_UNAVAILABLE',
-      502,
-      err
-    );
-  } finally {
-    clearTimeout(timer);
-  }
+  const json = await fetchLiveJson(url, 'SEUR', ['codigoSeguimiento', 'estado', 'eventos'], {
+    headers: { Accept: 'application/json, text/plain, */*' },
+  });
+  return parseSEURPayload(json, trackingNumber, cleanCp, carrier, lang);
 }

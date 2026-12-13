@@ -4,6 +4,7 @@ import { CountryRef, Parcel } from '../../domain/models/parcel';
 import { CanonicalStatus } from '../../domain/models/status';
 import { TrackingEngineError } from './errors';
 import { getLocalizedStatusText } from './mapper';
+import { parseLocalTimeToUtcIso } from './timezone';
 
 export const LIVE_BROWSER_HEADERS: Record<string, string> = {
   'User-Agent':
@@ -62,24 +63,52 @@ export function stripHtmlTags(raw: string): string {
   return decodeHtmlEntities(withoutTags).replace(/\s+/g, ' ').trim();
 }
 
+export function looksLikeHTML(body: string): boolean {
+  const trimmed = (body || '').trim().toLowerCase();
+  return (
+    trimmed.startsWith('<!doctype') ||
+    trimmed.startsWith('<html') ||
+    trimmed.startsWith('<head') ||
+    trimmed.startsWith('<body') ||
+    trimmed.startsWith('<script')
+  );
+}
+
+export function hasAnyJSONKey(raw: unknown, ...keys: string[]): boolean {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  if (keys.length === 0) return true;
+  return keys.some((k) => k in (raw as Record<string, unknown>));
+}
+
 export function isWafOrAntiBot(
   statusCode: number,
   body: string,
-  extraMarkers: string[] = []
+  extraMarkers: string[] = [],
+  headers?: Headers | null
 ): boolean {
   if (statusCode === 403 || statusCode === 429) {
     return true;
   }
-  const upper = (body || '').toUpperCase();
+  if (headers && typeof headers.get === 'function') {
+    const cfMitigated = headers.get('cf-mitigated') || '';
+    if (cfMitigated.toLowerCase() === 'challenge') {
+      return true;
+    }
+  }
+  const upper = (body || '').slice(0, 32768).toUpperCase();
   const baseMarkers = [
     'CF-BROWSER-VERIFICATION',
     'CF_CHL_OPT',
     '__CF_CHL_RT_TK',
     '/CDN-CGI/CHALLENGE-PLATFORM/',
+    'ATTENTION REQUIRED! | CLOUDFLARE',
+    'CHECKING YOUR BROWSER BEFORE ACCESSING',
+    'ENABLE JAVASCRIPT AND COOKIES TO CONTINUE',
     'INCAPSULA',
     '_INCAPSULA_RESOURCE',
     'CLOUDFLARE',
     'DATADOME',
+    'CAPTCHA-DELIVERY',
     'PERIMETERX',
     'PX-CAPTCHA',
     'G-RECAPTCHA',
@@ -89,6 +118,7 @@ export function isWafOrAntiBot(
     'SEC_CHALLENGE',
     'PUNISH_ACTION',
     'RGV587_FLAG',
+    'X5SEC',
     'ANTI_BOT',
     'ANTI-BOT',
     'ACCESS DENIED',
@@ -106,6 +136,18 @@ export function isWafOrAntiBot(
   if (
     upper.includes('JUST A MOMENT...') &&
     (upper.includes('CLOUDFLARE') || upper.includes('RAY ID') || upper.includes('<HTML'))
+  ) {
+    return true;
+  }
+
+  if (
+    looksLikeHTML(body) &&
+    upper.includes('ACCESS DENIED') &&
+    (upper.includes('REFERENCE #') ||
+      upper.includes('AKAMAI') ||
+      upper.includes('EDGESUITE') ||
+      upper.includes('FIREWALL') ||
+      upper.includes("YOU DON'T HAVE PERMISSION"))
   ) {
     return true;
   }
@@ -153,7 +195,7 @@ export async function fetchLiveText(
     if (res.status === 403) {
       throw new TrackingEngineError(
         `Acceso bloqueado temporalmente por ${carrierName} (HTTP 403).`,
-        'CARRIER_TEMPORARILY_UNAVAILABLE',
+        'CARRIER_BLOCKED',
         403
       );
     }
@@ -161,19 +203,19 @@ export async function fetchLiveText(
     const text = await res.text();
     const contentType = res.headers?.get?.('content-type') || '';
 
+    if (isWafOrAntiBot(res.status, text, options?.extraWafMarkers, res.headers)) {
+      throw new TrackingEngineError(
+        `${carrierName} devolvió una verificación anti-bot o WAF temporal.`,
+        'CARRIER_BLOCKED',
+        403
+      );
+    }
+
     if (!res.ok) {
       throw new TrackingEngineError(
         `Error al consultar ${carrierName} (HTTP ${res.status}).`,
         'CARRIER_TEMPORARILY_UNAVAILABLE',
         res.status
-      );
-    }
-
-    if (isWafOrAntiBot(res.status, text, options?.extraWafMarkers)) {
-      throw new TrackingEngineError(
-        `${carrierName} devolvió una verificación anti-bot o WAF temporal.`,
-        'CARRIER_TEMPORARILY_UNAVAILABLE',
-        403
       );
     }
 
@@ -191,53 +233,59 @@ export async function fetchLiveText(
   }
 }
 
-export function parseFlexibleDateToIso(dateInput: unknown, timeStr?: string): string {
-  if (typeof dateInput === 'number' && Number.isFinite(dateInput) && dateInput > 0) {
-    return new Date(dateInput).toISOString();
+export function parseLiveJsonResponse<T = any>(
+  text: string,
+  carrierName: string,
+  expectedKeys?: string[]
+): T {
+  let parsed: any;
+  try {
+    parsed = JSON.parse((text || '').trim());
+  } catch (err) {
+    throw new TrackingEngineError(
+      `Respuesta JSON inválida o esquema alterado en ${carrierName}.`,
+      'SCRAPER_SCHEMA_CHANGED',
+      502,
+      err
+    );
   }
 
-  const cleanDate = typeof dateInput === 'string' ? dateInput.trim() : '';
-  const cleanTime = (timeStr || '').trim();
-  if (!cleanDate) return '';
-
-  const combined =
-    cleanTime && !cleanDate.includes(':') ? `${cleanDate} ${cleanTime}` : cleanDate;
-
-  // 1. YYYY-MM-DD[T ]HH:mm[:ss]
-  const ymdMatch = combined.match(
-    /^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/
-  );
-  if (ymdMatch) {
-    const [, year, month, day, hours = '0', minutes = '0', seconds = '0'] = ymdMatch;
-    const iso = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}T${hours.padStart(
-      2,
-      '0'
-    )}:${minutes.padStart(2, '0')}:${seconds.padStart(2, '0')}.000Z`;
-    const ts = Date.parse(iso);
-    if (!Number.isNaN(ts)) return new Date(ts).toISOString();
+  if (
+    expectedKeys &&
+    expectedKeys.length > 0 &&
+    !Array.isArray(parsed) &&
+    !hasAnyJSONKey(parsed, ...expectedKeys)
+  ) {
+    throw new TrackingEngineError(
+      `Esquema JSON inesperado en ${carrierName}.`,
+      'SCRAPER_SCHEMA_CHANGED',
+      502
+    );
   }
 
-  // 2. DD/MM/YYYY or DD-MM-YYYY [HH:mm[:ss]]
-  const dmyMatch = combined.match(
-    /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/
-  );
-  if (dmyMatch) {
-    const [, day, month, year, hours = '0', minutes = '0', seconds = '0'] = dmyMatch;
-    const iso = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}T${hours.padStart(
-      2,
-      '0'
-    )}:${minutes.padStart(2, '0')}:${seconds.padStart(2, '0')}.000Z`;
-    const ts = Date.parse(iso);
-    if (!Number.isNaN(ts)) return new Date(ts).toISOString();
-  }
+  return parsed as T;
+}
 
-  // 3. Standard ISO / RFC3339 fallback
-  const nativeTs = Date.parse(combined);
-  if (!Number.isNaN(nativeTs)) {
-    return new Date(nativeTs).toISOString();
+export async function fetchLiveJson<T = any>(
+  url: string,
+  carrierName: string,
+  expectedKeys?: string[],
+  options?: {
+    timeoutMs?: number;
+    headers?: Record<string, string>;
+    extraWafMarkers?: string[];
   }
+): Promise<T> {
+  const { text } = await fetchLiveText(url, carrierName, options);
+  return parseLiveJsonResponse<T>(text, carrierName, expectedKeys);
+}
 
-  return cleanDate;
+export function parseFlexibleDateToIso(
+  dateInput: unknown,
+  timeStr?: string,
+  zoneOrCountry?: string | null
+): string {
+  return parseLocalTimeToUtcIso(dateInput, zoneOrCountry, timeStr);
 }
 
 export function parseTabularTrackingHtml(

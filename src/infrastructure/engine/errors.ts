@@ -3,6 +3,8 @@ export type TrackingErrorCode =
   | 'MISSING_POSTAL_CODE'
   | 'SHIPMENT_NOT_FOUND'
   | 'CARRIER_NOT_IMPLEMENTED'
+  | 'CARRIER_BLOCKED'
+  | 'SCRAPER_SCHEMA_CHANGED'
   | 'CARRIER_RATE_LIMITED'
   | 'CARRIER_TEMPORARILY_UNAVAILABLE'
   | 'CARRIER_UNAVAILABLE'
@@ -46,6 +48,8 @@ export function normalizeTrackingErrorCode(
   if (upper === 'MISSING_POSTAL_CODE') return 'MISSING_POSTAL_CODE';
   if (upper === 'SHIPMENT_NOT_FOUND') return 'SHIPMENT_NOT_FOUND';
   if (upper === 'CARRIER_NOT_IMPLEMENTED') return 'CARRIER_NOT_IMPLEMENTED';
+  if (upper === 'CARRIER_BLOCKED') return 'CARRIER_BLOCKED';
+  if (upper === 'SCRAPER_SCHEMA_CHANGED') return 'SCRAPER_SCHEMA_CHANGED';
   if (upper === 'CARRIER_RATE_LIMITED') return 'CARRIER_RATE_LIMITED';
   if (upper === 'CARRIER_TEMPORARILY_UNAVAILABLE' || upper === 'CARRIER_UNAVAILABLE') {
     return 'CARRIER_TEMPORARILY_UNAVAILABLE';
@@ -60,6 +64,7 @@ export function normalizeTrackingErrorCode(
 
   if (httpStatus === 422) return 'POSTAL_CODE_REQUIRED';
   if (httpStatus === 404) return 'SHIPMENT_NOT_FOUND';
+  if (httpStatus === 403) return 'CARRIER_BLOCKED';
   if (httpStatus === 501) return 'CARRIER_NOT_IMPLEMENTED';
   if (httpStatus === 429) return 'CARRIER_RATE_LIMITED';
   if (httpStatus === 502 || httpStatus === 503) return 'CARRIER_TEMPORARILY_UNAVAILABLE';
@@ -103,6 +108,12 @@ export function parseApiError(httpStatus: number, body: unknown): TrackingEngine
       case 'CARRIER_NOT_IMPLEMENTED':
         message = 'El transportista aún no dispone de adaptador en vivo.';
         break;
+      case 'CARRIER_BLOCKED':
+        message = 'El transportista bloqueó temporalmente la consulta (WAF/anti-bot).';
+        break;
+      case 'SCRAPER_SCHEMA_CHANGED':
+        message = 'La respuesta del transportista cambió de formato o es inválida.';
+        break;
       case 'CARRIER_RATE_LIMITED':
         message = 'Límite de peticiones excedido en el transportista. Inténtalo más tarde.';
         break;
@@ -121,4 +132,14 @@ export function isPostalCodeRequiredError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const code = (err as { code?: string }).code;
   return code === 'POSTAL_CODE_REQUIRED' || code === 'MISSING_POSTAL_CODE';
+}
+
+export function isCarrierBlockedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  return (err as { code?: string }).code === 'CARRIER_BLOCKED';
+}
+
+export function isScraperSchemaChangedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  return (err as { code?: string }).code === 'SCRAPER_SCHEMA_CHANGED';
 }
